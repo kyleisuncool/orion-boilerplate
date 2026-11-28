@@ -93,7 +93,7 @@ Read the hub's `done_when:` and check it against what actually exists — not ag
 
 ### 4b. Move the file-plane folder (optional — only if the vault uses `registry/endpoints.md`)
 
-The workstream's binaries close with it. Its folder sits inside its Area's folder (default layout `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>/` — a default the owner can change in `registry/endpoints.md`) and moves to the same Area folder in the file plane's archive (default `~/Documents/_archive/<PREFIX> <Area Name>/`), same name, **through the mover**. **Resolve both ends, don't type them:** run `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` after step 4 has moved the hub — stdout is the destination, stderr names where the folder is now. Run the mover from the vault root, so it finds the vault's `registry/` (or set `$ORION_REGISTRY`):
+The workstream's binaries close with it. Its folder sits inside its Area's folder (default layout `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>/` — the roots are set in `registry/endpoints.md`; the shape inside them is fixed) and moves to the same Area folder in the file plane's archive (default `~/Documents/_archive/<PREFIX> <Area Name>/`), same name, **through the mover**. **Resolve both ends, don't type them:** run `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` after step 4 has moved the hub — stdout is the destination, stderr names where the folder is now. Run the mover from the vault root, so it finds the vault's `registry/` (or set `$ORION_REGISTRY`):
 
 ```bash
 python3 <skills-repo>/scripts/fpmove.py "~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>" "~/Documents/_archive/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>" --reason close --note "<ID> closed"

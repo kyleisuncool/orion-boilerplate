@@ -312,7 +312,7 @@ Skills that state a numeric cadence need something that measures it. **A cadence
 
 **Skip this check, with one context line, when the vault has no `registry/` folder at its root.** The file-plane protocol is optional.
 
-When it's in use: files live outside the vault (by default one folder per workstream inside its Area's folder, `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/` — the owner can change that in `registry/endpoints.md`), and the vault holds the claim and a **backticked path**. A path that resolves to nothing is broken whether or not anyone opens the page again — check 2's rule, applied to the file plane.
+When it's in use: files live outside the vault (by default one folder per workstream inside its Area's folder, `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/` — the roots are set in `registry/endpoints.md`; the shape inside them is fixed), and the vault holds the claim and a **backticked path**. A path that resolves to nothing is broken whether or not anyone opens the page again — check 2's rule, applied to the file plane.
 
 **Run the script, don't re-derive it.** It is mechanical end to end; paste its output under `## File Plane`:
 
@@ -331,7 +331,7 @@ It reads the vault's `registry/endpoints.md` (inboxes, outboxes, working roots) 
 | `KEPT-MISSING` | Same, inside a ledger, capture or `5. Archive/` | Its own heading, like check 2's archive backlog. Find it, record it in the ledger, then repoint |
 | `MISNAMED` · `LOOSE` · `UNKNOWN-ID` | A working-root folder breaks the naming rule; a file sits loose in a root; a folder carries a prefix no Area declares | Rename via `fpmove.py` — a **change**, ask |
 | `ROOT-WORKSTREAM` · `AREA-MISMATCH` · `WRONG-TREE` | A workstream folder at a root whose hub isn't `area: none`; inside an Area folder that isn't its hub's `area:`; a closed or archived one in the work tree, or a live one in the archive | `fpfolder.py <vault> --plan` lists the moves; `--plan --tsv` feeds `fpmove.py --batch`, then `repoint.py`. A **change** — show the owner the plan first |
-| `NO-HUB` | A workstream folder whose ID has no readable hub in this vault (a fenced hub is never read), whose Area has no `id_prefix:`, or that two folders share | Context unless the ID is live and unfenced in this vault: then find the hub, or ask. A file plane shared with another vault shows that vault's folders here |
+| `NO-HUB` | A workstream folder whose ID has no readable hub in this vault (a fenced hub is never read) or two hubs, whose Area has no `id_prefix:`, that two folders share, or whose path would leave its root. An Area folder whose Area is fenced, or whose prefix no unfenced hub declares, is one count line; the folders inside it are never named | Context unless the ID is live and unfenced in this vault: then find the hub, or ask. A file plane shared with another vault shows that vault's folders here |
 | `STALE-INTAKE` · `DUP-INTAKE` | An inbox item older than 7 days; an intake file byte-identical to one already filed | `orion-ingest` endpoint mode. **A duplicate is deleted only from a list the owner approves** |
 | `UNREGISTERED-BOX` | An inbox/outbox-shaped folder `endpoints.md` doesn't list | Register it or retire it — the owner's call |
 | `ROOT-MISSING` | A registered work or archive root is absent — every pointer into it dies | Restore or re-register the root before acting on any other code |
@@ -351,7 +351,7 @@ It reads the vault's `registry/endpoints.md` (inboxes, outboxes, working roots) 
 
 **Runs vault-wide.** A child workstream (sub-task) carries `parent: <parent ID>` → `orion-instantiate`, *Child workstream*. **Read `parent:` by hub type:** on `type: area` it names a parent Area (check 14). On `type: project` it names a workstream ID, and this check owns it.
 
-Resolve every project hub's `parent:` against the `id:` of every project hub, live and in `5. Archive/`. Findings:
+Resolve every project hub's `parent:` against the `id:` of every project hub, live and in `5. Archive/`. An empty `parent:` counts as absent: the hub is not a child. Findings:
 
 1. **`parent:` resolves to no hub**, or to a hub whose `area:` differs from the child's.
 2. **`parent:` names the hub's own `id:`.**

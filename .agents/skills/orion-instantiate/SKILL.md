@@ -58,7 +58,7 @@ parent: WEB-3              # the parent's ID. A workstream ID, never a name. Nev
 blocks_parent: false       # optional. Absent = the parent can't close while this is open
 ```
 
-- **The ID is flat, from the Area's counter** (step 2): `WEB-5`, ⚠ **never `WEB-3.1`.** A child is promoted by removing `parent:` and moving its folder up to `1. Projects/<Area>/`. Nothing is renamed and the ID never changes — a dotted ID would have to.
+- **The ID is flat, from the Area's counter** (step 2): `WEB-5`, ⚠ **never `WEB-3.1`.** A child is promoted by removing `parent:` and moving its vault folder up to `1. Projects/<Area>/`. Nothing is renamed and the ID never changes — a dotted ID would have to.
 - **`area:` is the parent's Area.** Work in another Area is a separate workstream that links to it, not a child.
 - **One level only.** A child's `parent:` names a workstream that has no `parent:` of its own. The work of a child is not split further.
 - **`blocks_parent: false`** says the parent's `done_when:` doesn't need this child. Write it only when the owner says so, or when the parent's done-when plainly doesn't need the child's deliverable. Otherwise leave it out and the child blocks.
@@ -71,7 +71,7 @@ blocks_parent: false       # optional. Absent = the parent can't close while thi
 - [ ] **Child workstream:** linked from the parent's hub, one line in its `## Sub-tasks` section (create the section if this is the first): link, status, one line on what it is. **On the Area hub it is one indented line under the parent's line**, never its own top-level row. ⚠ **The Area hub link alone isn't enough** — the parent hub is where the child's deliverable returns at close
 - [ ] **Area:** tag in `wiki/meta/tags.md`; `knowledge/_index.md` seeded
 - [ ] At least one inbound link (Area hub → Project; `wiki/index.md` → Area)
-- [ ] **No file-plane folder yet** (if you use the file plane). A workstream's folder — by default `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, inside its Area's folder; a child flat beside its parent's; `area: none` at the root; `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` prints it — is created when its first material arrives, via `orion-ingest` endpoint mode, dated that day. Never empty at creation
+- [ ] **No file-plane folder yet** (if you use the file plane). A workstream's file-plane folder — by default `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, inside its Area's folder; a child flat beside its parent's; `area: none` at the root; `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` prints it — is created when its first material arrives, via `orion-ingest` endpoint mode, dated that day. Never empty at creation
 - [ ] Suggest `cascade` — structure changed
 
 ---
@@ -121,7 +121,7 @@ Next: run cascade.
 
 - **Done-when test first.** No sentence, no Project.
 - **`type:` is `project` or `area`. Never `hub`.**
-- **No `parent:` points at itself.** A child's `parent:` is a workstream ID in its own Area, one level deep, and its folder sits inside the parent's.
+- **No `parent:` points at itself.** A child's `parent:` is a workstream ID in its own Area, one level deep, and its vault folder sits inside the parent's (its file-plane folder sits flat beside the parent's).
 - **Read the counter, write it back, then use it.** Never derive IDs by scanning. Never reuse one.
 - **`area: none` is legal but written.** Absent ≠ none.
 - **Every Area gets `id_prefix`, `workstream_counter` and `knowledge/`** however it came into being.

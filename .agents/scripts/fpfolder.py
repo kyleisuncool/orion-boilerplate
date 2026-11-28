@@ -13,7 +13,10 @@ from VAULT, every path in the Fences table of its AGENTS.md skipped (plus any --
 
 ID mode prints one ~-path on stdout and says on stderr whether the folder exists yet; a new folder
 is dated today and named for the vault's workstream folder. It exits 2 when the ID has no readable
-hub, its Area has no prefix, or two folders carry it. Plan mode only reads; nothing on disk changes.
+hub or two hubs carry it, its Area has no prefix, two folders carry it, or a name in the path holds
+a separator or is . or .. (the path must stay inside its root). Plan mode only reads; nothing on
+disk changes, and --tsv names on stderr what it leaves out. An Area folder whose Area is fenced, or
+whose prefix no unfenced hub declares, is counted, never listed.
 """
 import argparse
 import os
@@ -25,19 +28,10 @@ import fplib  # noqa: E402
 UNPLACED = 2
 
 
-def why_unplaced(p):
-    if p.hub is None:
-        return "no readable hub for this ID in the vault"
-    if len(p.current) > 1:
-        return "more than one folder carries this ID: " + "; ".join(f"`{c}`" for c in p.current)
-    return f"Area {p.hub.area!r} has no hub with an id_prefix:"
-
-
 def show_one(wid, cat, rts):
-    found = list(fplib.workstream_folders(rts))
-    p = fplib.place(wid, cat, rts, found)
+    p = fplib.place(wid, cat, rts, list(fplib.workstream_folders(rts, cat)))
     if p.target is None:
-        print(f"{wid}: {why_unplaced(p)}", file=sys.stderr)
+        print(f"{wid}: {p.why}", file=sys.stderr)
         return UNPLACED
     print(p.target)
     if not p.current:
@@ -52,22 +46,32 @@ def show_one(wid, cat, rts):
 
 def plan(cat, rts):
     """(moves, unplaced): moves as (placement, from); unplaced as (id, path, why)."""
-    found = list(fplib.workstream_folders(rts))
+    found = list(fplib.workstream_folders(rts, cat))
     moves, unplaced = [], []
     for wid in sorted({i for i, _ in found}):
         p = fplib.place(wid, cat, rts, found)
         if p.target is None:
-            unplaced += [(wid, c, why_unplaced(p)) for c in p.current]
+            unplaced += [(wid, c, p.why) for c in p.current]
         elif not p.in_place:
             moves.append((p, p.current[0]))
     return moves, unplaced
 
 
+def warnings(cat, rts, unplaced):
+    """What the plan leaves alone and why, one line each."""
+    lines = [f"- {wid} `{path}`: {why}" for wid, path, why in unplaced]
+    lines += [f"- `{path}`: {n} folders inside not listed (Area fenced, or no unfenced hub declares its prefix)"
+              for path, n in fplib.unread_area_folders(rts, cat)]
+    return lines + [f"- conflict: {c}" for c in cat.conflict_lines()]
+
+
 def show_plan(cat, rts, tsv):
     moves, unplaced = plan(cat, rts)
-    if tsv:
+    if tsv:  # stdout feeds fpmove.py --batch; what it leaves out goes to stderr, so it is still seen
         for p, src in moves:
             print(f"{src}\t{p.target}\t{p.id} into its Area folder (hub area: {p.hub.area}, status: {p.hub.status})")
+        for line in warnings(cat, rts, unplaced):
+            print(line, file=sys.stderr)
         return 0
     print("| ID | From | To | Hub status | Hub area: | Hub |")
     print("|---|---|---|---|---|---|")
@@ -75,10 +79,8 @@ def show_plan(cat, rts, tsv):
         h = p.hub
         print(f"| {p.id} | `{src}` | `{p.target}` | {h.status or '—'} | {h.area or '—'} | `{h.rel}` |")
     print(f"\n{len(moves)} to move · {len(unplaced)} left in place")
-    for wid, path, why in unplaced:
-        print(f"- {wid} `{path}`: {why}")
-    for c in cat.conflicts:
-        print(f"- conflict: {c}")
+    for line in warnings(cat, rts, unplaced):
+        print(line)
     return 0
 
 

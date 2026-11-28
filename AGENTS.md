@@ -279,7 +279,7 @@ Skills are procedures; the main session runs them. **Agents are workers with the
 
 If you want Orion to manage files outside the vault, copy `6. Templates/registry/` to `registry/` and list your inboxes, outboxes and working roots in `registry/endpoints.md`. Then `ingest boxes` pulls from the inboxes, `orion-deliver` stages into the outboxes, and **every move goes through `.agents/scripts/fpmove.py`**, which records it in `registry/file-moves.md` so `repoint.py` can fix links. Where a skill writes `<skills-repo>/scripts/`, read `.agents/scripts/`. **Without a `registry/` folder, every skill skips the file plane.**
 
-**Where files go, by default:** one folder per workstream, inside its Area's folder — `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, archived to the same path under the archive root, `~/Documents/_archive/<PREFIX> <Area Name>/…`. The Area comes from the hub's `area:`; `area: none` sits at the root; a child workstream sits flat beside its parent's. `python3 .agents/scripts/fpfolder.py . <ID>` prints the path. The roots are set in `registry/endpoints.md`, which says how to keep another layout.
+**Where files go, by default:** one folder per workstream, inside its Area's folder — `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, archived to the same path under the archive root, `~/Documents/_archive/<PREFIX> <Area Name>/…`. The Area comes from the hub's `area:`; `area: none` sits at the root; a child workstream sits flat beside its parent's. `python3 .agents/scripts/fpfolder.py . <ID>` prints the path. The roots are set in `registry/endpoints.md`; the shape inside them is fixed.
 
 ## Publishing (optional)
 

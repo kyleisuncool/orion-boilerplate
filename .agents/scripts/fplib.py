@@ -62,9 +62,10 @@ def tilde(path):
     p = os.path.expanduser(path)
     if not p.startswith("/"):
         return path.rstrip("/")
+    home = HOME.rstrip("/")  # a HOME set with a trailing slash still maps
     m = re.match(r"^/(?:home|Users)/[^/]+(/.*)?$", p)
-    if p == HOME or p.startswith(HOME + "/"):
-        p = "~" + p[len(HOME):]
+    if home and (p == home or p.startswith(home + "/")):
+        p = "~" + p[len(home):]
     elif m:  # another user's home, as written on another machine
         p = "~" + (m.group(1) or "")
     return p.rstrip("/") or "~"
@@ -384,13 +385,21 @@ def locked(abspath):
 # its ID when it moves to another Area, so the prefix can name an Area it no longer belongs to. The
 # Area's prefix is its hub's id_prefix:. A workstream with area: none sits at the root. A child
 # workstream (parent: on its hub) sits flat in the Area folder beside its parent's, never inside it.
+#
+# Every name that goes into a path comes from a page anyone can edit, and fpmove.py creates and
+# moves into whatever path comes out, so place() refuses a name that could leave the root.
 
 WORKSTREAM_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([A-Z][A-Z0-9]*-\d+) (\S.*)$")
 AREA_DIR_RE = re.compile(r"^([A-Z][A-Z0-9]*) (\S.*)$")
 WORKSTREAM_ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+ID_PREFIX_RE = re.compile(r"^[A-Z][A-Z0-9]*$")
+COMMENT_RE = re.compile(r"\s+#.*$")
+QUOTED_RE = re.compile(r"""^(["'])(.*?)\1(?:\s+#.*)?$""")
+PATH_BREAKERS = ("/", "\\", "\0")
 NO_AREA = "none"
 ARCHIVED_STATUSES = ("closed", "archived")
 ARCHIVE_DIR = "5. Archive/"
+AREAS_DIR = "2. Areas/"
 HUB_SUFFIX = "_hub.md"
 
 
@@ -411,14 +420,30 @@ class Hub:
 
 
 class Catalog:
-    """Every workstream hub and Area prefix in the vault, plus what couldn't be settled."""
+    """Every workstream hub and Area prefix in the vault, plus what couldn't be settled.
 
-    def __init__(self):
-        self.hubs, self.prefixes, self.conflicts = {}, {}, []
+    `duplicates` maps an ID to the hubs that tie for it (two live, or two archived and no live one):
+    such an ID has no single hub to place it by."""
+
+    def __init__(self, fences=()):
+        self.hubs, self.prefixes, self.conflicts, self.duplicates = {}, {}, [], {}
+        self.fences = tuple(fences)
+
+    def conflict_lines(self):
+        return self.conflicts + [f"{wid}: two hubs, {' and '.join(rels)}"
+                                 for wid, rels in sorted(self.duplicates.items())]
+
+
+def field_value(raw):
+    """A frontmatter value without its quotes or a trailing ` # comment`."""
+    quoted = QUOTED_RE.match(raw)
+    if quoted:
+        return quoted.group(2)
+    return COMMENT_RE.sub("", raw).strip("\"'")
 
 
 def frontmatter(text):
-    """The top-level `key: value` lines of a page's leading --- block, quotes stripped."""
+    """The top-level `key: value` lines of a page's leading --- block, however long it runs."""
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---":
         return {}
@@ -428,7 +453,7 @@ def frontmatter(text):
             break
         m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*?)\s*$", line)
         if m:
-            fields[m.group(1)] = m.group(2).strip("\"'")
+            fields[m.group(1)] = field_value(m.group(2))
     return fields
 
 
@@ -446,15 +471,19 @@ def workstream_name(hub_rel, wid, text):
 
 
 def add_hub(cat, hub):
-    """Keep one hub per ID. A live hub beats an archived copy; two of the same kind is a conflict."""
+    """Keep one hub per ID. A live hub beats an archived copy; two of the same kind tie."""
     have = cat.hubs.get(hub.id)
     if have is None or (have.archived and not hub.archived):
         cat.hubs[hub.id] = hub
+        cat.duplicates.pop(hub.id, None)
     elif have.archived == hub.archived:
-        cat.conflicts.append(f"{hub.id}: two hubs, {have.rel} and {hub.rel}")
+        cat.duplicates.setdefault(hub.id, [have.rel]).append(hub.rel)
 
 
 def add_prefix(cat, area, prefix, rel):
+    if not ID_PREFIX_RE.match(prefix):
+        cat.conflicts.append(f"Area {area!r}: id_prefix {prefix!r} is not capitals and digits ({rel}); ignored")
+        return
     have = cat.prefixes.get(area)
     if have and have != prefix:
         cat.conflicts.append(f"Area {area!r}: id_prefix {have} and {prefix} ({rel})")
@@ -463,13 +492,14 @@ def add_prefix(cat, area, prefix, rel):
 
 def catalog(vault, fences):
     """Read every hub in the vault, fences skipped. An Area's prefix is its hub's id_prefix:, keyed by
-    the Area's folder name, which is what a project hub's area: names."""
-    cat = Catalog()
+    the Area's folder name, which is what a project hub's area: names. An undecodable byte is read as
+    U+FFFD, so one bad hub can't stop the scan."""
+    cat = Catalog(fences)
     for rel, path in vault_md_files(vault, fences):
         if not rel.endswith(HUB_SUFFIX):
             continue
-        with open(path, encoding="utf-8") as f:
-            text = f.read(4000)
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
         fields = frontmatter(text)
         if fields.get("type") == "area" and fields.get("id_prefix"):
             add_prefix(cat, os.path.basename(os.path.dirname(rel)), fields["id_prefix"], rel)
@@ -486,20 +516,23 @@ def area_folder_name(area, cat):
     return f"{prefix} {area}" if prefix else None
 
 
-def expected_dir(hub, cat, rts):
-    """The folder a workstream's folder belongs in, ~-relative, or None when its Area is unknown."""
-    root = rts.get("archive" if hub.archived else "work")
-    if not root:
-        return None
-    if not hub.has_area:
-        return root
-    folder = area_folder_name(hub.area, cat)
-    return f"{root}/{folder}" if folder else None
+def area_is_readable(folder, cat):
+    """True if an Area folder may be listed: an unfenced hub declares its prefix, and no fence covers
+    `2. Areas/<Area Name>`. The names inside a fenced Area's folder are as private as its pages."""
+    prefix, area = AREA_DIR_RE.match(folder).groups()
+    page = AREAS_DIR + area
+    fenced = any(page == f or page.startswith(f + "/") for f in (f.rstrip("/") for f in cat.fences))
+    return prefix in cat.prefixes.values() and not fenced
 
 
-def workstream_folders(rts):
-    """Every workstream folder in the work and archive roots: at a root, or one level down inside an
-    Area folder. Yields (id, ~-path)."""
+def real_dir(path):
+    """A folder that is not a symlink: fpmove.py must never write through one to somewhere else."""
+    return os.path.isdir(expand(path)) and not os.path.islink(expand(path))
+
+
+def root_folders(rts):
+    """(name, ~-path) of every real folder at the work and archive roots, the archive root skipped
+    where it sits inside the work root."""
     archive = rts.get("archive")
     for label in ("work", "archive"):
         root = rts.get(label)
@@ -507,23 +540,48 @@ def workstream_folders(rts):
             continue
         for n in sorted(os.listdir(expand(root))):
             p = f"{root}/{n}"
-            if n.startswith(".") or not os.path.isdir(expand(p)) or p == archive:
-                continue
-            m = WORKSTREAM_DIR_RE.match(n)
-            if m:
-                yield m.group(2), p
-            elif AREA_DIR_RE.match(n):
-                for sub in sorted(os.listdir(expand(p))):
-                    sm = WORKSTREAM_DIR_RE.match(sub)
-                    if sm and os.path.isdir(expand(f"{p}/{sub}")):
-                        yield sm.group(2), f"{p}/{sub}"
+            if not n.startswith(".") and p != archive and real_dir(p):
+                yield n, p
+
+
+def workstream_folders(rts, cat):
+    """Every workstream folder in the work and archive roots: at a root, or one level down inside a
+    readable Area folder. Yields (id, ~-path)."""
+    for n, p in root_folders(rts):
+        m = WORKSTREAM_DIR_RE.match(n)
+        if m:
+            yield m.group(2), p
+        elif AREA_DIR_RE.match(n) and area_is_readable(n, cat):
+            for sub in sorted(os.listdir(expand(p))):
+                sm = WORKSTREAM_DIR_RE.match(sub)
+                if sm and real_dir(f"{p}/{sub}"):
+                    yield sm.group(2), f"{p}/{sub}"
+
+
+def unread_area_folders(rts, cat):
+    """(~-path, count of folders inside) for each Area folder workstream_folders() doesn't list."""
+    for n, p in root_folders(rts):
+        if AREA_DIR_RE.match(n) and not area_is_readable(n, cat):
+            inside = [s for s in os.listdir(expand(p)) if not s.startswith(".")]
+            yield p, sum(1 for s in inside if os.path.isdir(expand(f"{p}/{s}")))
+
+
+def unsafe_component(name):
+    """True if a name can't stand as one folder name: it holds a separator or NUL, or is . or .."""
+    return name in ("", ".", "..") or any(c in name for c in PATH_BREAKERS)
+
+
+def stays_under(path, root):
+    """True if path, resolved lexically, is inside root."""
+    return os.path.normpath(expand(path)).startswith(os.path.normpath(expand(root)) + os.sep)
 
 
 class Placement:
-    """Where one workstream's folder is, and where its hub says it belongs."""
+    """Where one workstream's folder is, and where its hub says it belongs. `why` says why `target`
+    is None."""
 
-    def __init__(self, wid, hub, current, target):
-        self.id, self.hub, self.current, self.target = wid, hub, current, target
+    def __init__(self, wid, hub, current, target, why=""):
+        self.id, self.hub, self.current, self.target, self.why = wid, hub, current, target, why
 
     @property
     def in_place(self):
@@ -533,13 +591,33 @@ class Placement:
 def place(wid, cat, rts, found, today=None):
     """Resolve a workstream ID to its folder. `current` lists the folders in `found` carrying the ID;
     `target` is where the one folder belongs (its own name kept, or a new `<today>-<ID> <Name>`).
-    target is None when the ID has no readable hub, its Area has no prefix, or two folders carry it."""
+    target is None, with `why` set, when the ID has no single readable hub, its Area has no prefix,
+    two folders carry it, or a name would take the path outside its root."""
     hub = cat.hubs.get(wid)
     current = sorted(p for i, p in found if i == wid)
-    target_dir = expected_dir(hub, cat, rts) if hub else None
-    target = None
-    if target_dir and len(current) <= 1:
-        name = (os.path.basename(current[0]) if current else
-                f"{(today or datetime.date.today()).isoformat()}-{wid} {hub.name}")
-        target = f"{target_dir}/{name}"
+
+    def unplaced(why):
+        return Placement(wid, hub, current, None, why)
+
+    if hub is None:
+        return unplaced("no readable hub for this ID in the vault")
+    if wid in cat.duplicates:
+        return unplaced("two hubs carry this ID: " + "; ".join(f"`{r}`" for r in cat.duplicates[wid]))
+    if len(current) > 1:
+        return unplaced("more than one folder carries this ID: " + "; ".join(f"`{c}`" for c in current))
+    root = rts.get("archive" if hub.archived else "work")
+    if not root:
+        return unplaced(f"no {'archive' if hub.archived else 'work'} root in registry/endpoints.md")
+    folder = area_folder_name(hub.area, cat) if hub.has_area else None
+    if hub.has_area and not folder:
+        return unplaced(f"Area {hub.area!r} has no hub with an id_prefix:")
+    name = (os.path.basename(current[0]) if current else
+            f"{(today or datetime.date.today()).isoformat()}-{wid} {hub.name}")
+    parts = [folder, name] if folder else [name]
+    bad = next((part for part in parts if unsafe_component(part)), None)
+    if bad is not None:
+        return unplaced(f"the folder name {bad!r} holds a path separator, NUL, or is . or ..")
+    target = "/".join([root] + parts)
+    if not stays_under(target, root):
+        return unplaced(f"`{target}` falls outside `{root}`")
     return Placement(wid, hub, current, target)

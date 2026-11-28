@@ -24,8 +24,10 @@ Part B, drift (this machine's file plane, from registry/endpoints.md):
   AREA-MISMATCH     a workstream folder inside an Area folder that isn't its hub's area:
   WRONG-TREE        a closed or archived workstream's folder in the work tree, or a live one in the archive
   NO-HUB            a workstream folder whose ID has no readable hub in this vault (a fenced hub is
-                    never read), whose Area has no id_prefix:, or that two folders share: its place
-                    can't be checked
+                    never read) or two hubs, whose Area has no id_prefix:, that two folders share, or
+                    whose path would leave its root: its place can't be checked. An Area folder whose
+                    Area is fenced, or whose prefix no unfenced hub declares, is one count line: the
+                    folders inside it are never named
   LOOSE             a file sitting directly in a working root
   UNKNOWN-ID        a folder name carrying a prefix the ID registry doesn't have
   STALE-INTAKE      an item in an inbox or landing strip older than --stale-days
@@ -83,15 +85,14 @@ def name_index(dirs):
 
 def check_placement(cat, rts, add):
     """Every workstream folder sits where its hub's area: and status put it."""
-    found = list(fplib.workstream_folders(rts))
+    found = list(fplib.workstream_folders(rts, cat))
     work, archive = rts.get("work"), rts.get("archive")
+    for path, n in fplib.unread_area_folders(rts, cat):
+        add("NO-HUB", f"`{path}` — {n} folders inside not listed (Area fenced, or no unfenced hub declares its prefix)")
     for wid, path in found:
         p = fplib.place(wid, cat, rts, found)
         if p.target is None:
-            why = "no readable hub" if p.hub is None else (
-                f"{len(p.current)} folders carry this ID" if len(p.current) > 1
-                else f"Area {p.hub.area!r} has no id_prefix:")
-            add("NO-HUB", f"`{path}` — {wid}: {why}")
+            add("NO-HUB", f"`{path}` — {wid}: {p.why}")
             continue
         if path == p.target:
             continue
