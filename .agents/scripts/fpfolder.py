@@ -13,10 +13,11 @@ from VAULT, every path in the Fences table of its AGENTS.md skipped (plus any --
 
 ID mode prints one ~-path on stdout and says on stderr whether the folder exists yet; a new folder
 is dated today and named for the vault's workstream folder. It exits 2 when the ID has no readable
-hub or two hubs carry it, its Area has no prefix, two folders carry it, or a name in the path holds
-a separator or is . or .. (the path must stay inside its root). Plan mode only reads; nothing on
-disk changes, and --tsv names on stderr what it leaves out. An Area folder whose Area is fenced, or
-whose prefix no unfenced hub declares, is counted, never listed.
+hub or two hubs carry it, its Area has no prefix, two folders carry it, a symlinked folder carries
+it, or the path would leave its root: a name in it holds a separator or is . or .., or the root or
+Area folder is a symlink. Plan mode only reads; nothing on disk changes, and --tsv names on stderr
+what it leaves out. An Area folder whose Area is fenced, or whose prefix no unfenced hub declares,
+is counted, never listed.
 """
 import argparse
 import os

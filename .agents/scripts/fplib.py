@@ -525,14 +525,23 @@ def area_is_readable(folder, cat):
     return prefix in cat.prefixes.values() and not fenced
 
 
+def is_link(path):
+    return os.path.islink(expand(path))
+
+
 def real_dir(path):
-    """A folder that is not a symlink: fpmove.py must never write through one to somewhere else."""
-    return os.path.isdir(expand(path)) and not os.path.islink(expand(path))
+    """A folder that is not a symlink. The resolver never lists what is inside a symlinked folder."""
+    return os.path.isdir(expand(path)) and not is_link(path)
+
+
+def dir_or_link(path):
+    """A folder, or a symlink (dangling included): a symlinked folder still carries its name."""
+    return os.path.isdir(expand(path)) or is_link(path)
 
 
 def root_folders(rts):
-    """(name, ~-path) of every real folder at the work and archive roots, the archive root skipped
-    where it sits inside the work root."""
+    """(name, ~-path) of every folder or symlink to one at the work and archive roots, the archive
+    root skipped where it sits inside the work root."""
     archive = rts.get("archive")
     for label in ("work", "archive"):
         root = rts.get(label)
@@ -540,28 +549,30 @@ def root_folders(rts):
             continue
         for n in sorted(os.listdir(expand(root))):
             p = f"{root}/{n}"
-            if not n.startswith(".") and p != archive and real_dir(p):
+            if not n.startswith(".") and p != archive and dir_or_link(p):
                 yield n, p
 
 
 def workstream_folders(rts, cat):
     """Every workstream folder in the work and archive roots: at a root, or one level down inside a
-    readable Area folder. Yields (id, ~-path)."""
+    readable Area folder. Yields (id, ~-path). A symlinked workstream folder is listed, so place()
+    can refuse its ID rather than call it missing; a symlinked Area folder is never descended into."""
     for n, p in root_folders(rts):
         m = WORKSTREAM_DIR_RE.match(n)
         if m:
             yield m.group(2), p
-        elif AREA_DIR_RE.match(n) and area_is_readable(n, cat):
+        elif AREA_DIR_RE.match(n) and real_dir(p) and area_is_readable(n, cat):
             for sub in sorted(os.listdir(expand(p))):
                 sm = WORKSTREAM_DIR_RE.match(sub)
-                if sm and real_dir(f"{p}/{sub}"):
+                if sm and dir_or_link(f"{p}/{sub}"):
                     yield sm.group(2), f"{p}/{sub}"
 
 
 def unread_area_folders(rts, cat):
-    """(~-path, count of folders inside) for each Area folder workstream_folders() doesn't list."""
+    """(~-path, count of folders inside) for each Area folder workstream_folders() doesn't list
+    because it is fenced or its prefix is unknown. A symlinked one is never listed into."""
     for n, p in root_folders(rts):
-        if AREA_DIR_RE.match(n) and not area_is_readable(n, cat):
+        if AREA_DIR_RE.match(n) and real_dir(p) and not area_is_readable(n, cat):
             inside = [s for s in os.listdir(expand(p)) if not s.startswith(".")]
             yield p, sum(1 for s in inside if os.path.isdir(expand(f"{p}/{s}")))
 
@@ -574,6 +585,12 @@ def unsafe_component(name):
 def stays_under(path, root):
     """True if path, resolved lexically, is inside root."""
     return os.path.normpath(expand(path)).startswith(os.path.normpath(expand(root)) + os.sep)
+
+
+def resolves_under(path, root):
+    """True if path, every symlink on it followed, is root or inside it, root's symlinks followed too."""
+    real, real_root = os.path.realpath(expand(path)), os.path.realpath(expand(root))
+    return real == real_root or real.startswith(real_root + os.sep)
 
 
 class Placement:
@@ -591,14 +608,18 @@ class Placement:
 def place(wid, cat, rts, found, today=None):
     """Resolve a workstream ID to its folder. `current` lists the folders in `found` carrying the ID;
     `target` is where the one folder belongs (its own name kept, or a new `<today>-<ID> <Name>`).
-    target is None, with `why` set, when the ID has no single readable hub, its Area has no prefix,
-    two folders carry it, or a name would take the path outside its root."""
+    target is None, with `why` set, when a symlinked folder carries the ID, the ID has no single
+    readable hub, its Area has no prefix, two folders carry it, or the path would leave its root, by
+    a name or through a symlink."""
     hub = cat.hubs.get(wid)
     current = sorted(p for i, p in found if i == wid)
 
     def unplaced(why):
         return Placement(wid, hub, current, None, why)
 
+    linked = [c for c in current if is_link(c)]
+    if linked:
+        return unplaced(f"a symlinked folder carries this ID: `{linked[0]}` (not followed)")
     if hub is None:
         return unplaced("no readable hub for this ID in the vault")
     if wid in cat.duplicates:
@@ -620,4 +641,10 @@ def place(wid, cat, rts, found, today=None):
     target = "/".join([root] + parts)
     if not stays_under(target, root):
         return unplaced(f"`{target}` falls outside `{root}`")
+    # fpmove.py creates the missing folders and moves in: a symlink on the way would land it outside the root
+    on_the_way = [root] + ([f"{root}/{folder}"] if folder else [])
+    link = next((step for step in on_the_way if is_link(step)), None)
+    if link or not resolves_under(os.path.dirname(target), root):
+        return unplaced(f"`{link or os.path.dirname(target)}` is or runs through a symlink; "
+                        "nothing is moved or created through one")
     return Placement(wid, hub, current, target)
