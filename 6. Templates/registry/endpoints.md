@@ -21,9 +21,9 @@
 
 ## Roots
 
-One folder per workstream under `work`, named `YYYY-MM-DD-<ID> <Workstream Name>/`, dated the day its first material arrived. Closed workstreams move to `archive`.
+**The default layout.** One folder per workstream, inside its Area's folder: `<root>/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, dated the day its first material arrived. The prefix is the Area hub's `id_prefix:`, and the Area comes from the workstream hub's `area:`, never the ID's prefix, since an ID keeps its prefix if the workstream changes Area. A workstream with `area: none` sits at the root. A child workstream sits flat in its Area folder, beside its parent's. An Area folder can also hold its own dated batches, `YYYY-MM-DD-<slug>/`. Closed and archived workstreams move to `archive`, which mirrors the same tree. **Never build the path by hand:** `python3 .agents/scripts/fpfolder.py . <ID>` prints it, and `orion-lint` check 19 flags a folder that isn't where its hub says. Set the roots in the table below. Keep folders in another shape and those two report the difference as findings; nothing moves on their word.
 
 | Root | Location | Holds |
 |---|---|---|
-| `work` | `~/Documents` | Live workstream folders |
-| `archive` | `~/Documents/_archive` | Closed workstream folders |
+| `work` | `~/Documents` | Area folders, each holding its live workstreams' folders |
+| `archive` | `~/Documents/_archive` | The same tree for closed and archived workstreams |

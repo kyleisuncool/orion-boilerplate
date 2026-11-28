@@ -1,4 +1,4 @@
-"""Shared helpers for the file-plane protocol scripts (fpmove, repoint, fileplane_check).
+"""Shared helpers for the file-plane protocol scripts (fpmove, repoint, fileplane_check, fpfolder).
 
 Everything machine-specific (paths, endpoints, roots) lives in the vault's registry/ folder
 (endpoints.md, file-moves.md), never here. The registry is found from $ORION_REGISTRY, else
@@ -63,9 +63,9 @@ def tilde(path):
     if not p.startswith("/"):
         return path.rstrip("/")
     m = re.match(r"^/(?:home|Users)/[^/]+(/.*)?$", p)
-    if m and p.startswith(HOME):
+    if p == HOME or p.startswith(HOME + "/"):
         p = "~" + p[len(HOME):]
-    elif m:
+    elif m:  # another user's home, as written on another machine
         p = "~" + (m.group(1) or "")
     return p.rstrip("/") or "~"
 
@@ -374,3 +374,172 @@ def locked(abspath):
         return False
     d, b = os.path.split(abspath)
     return os.path.exists(os.path.join(d, f".~lock.{b}#"))
+
+
+# ---- Workstreams: ID -> hub -> Area folder ----
+#
+# A workstream folder lives inside its Area's folder: <root>/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>/,
+# with <root> the work root while the workstream is live and the archive root once it is closed or
+# archived. The Area comes from the hub's area: field, never from the ID's prefix: a workstream keeps
+# its ID when it moves to another Area, so the prefix can name an Area it no longer belongs to. The
+# Area's prefix is its hub's id_prefix:. A workstream with area: none sits at the root. A child
+# workstream (parent: on its hub) sits flat in the Area folder beside its parent's, never inside it.
+
+WORKSTREAM_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-([A-Z][A-Z0-9]*-\d+) (\S.*)$")
+AREA_DIR_RE = re.compile(r"^([A-Z][A-Z0-9]*) (\S.*)$")
+WORKSTREAM_ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+NO_AREA = "none"
+ARCHIVED_STATUSES = ("closed", "archived")
+ARCHIVE_DIR = "5. Archive/"
+HUB_SUFFIX = "_hub.md"
+
+
+class Hub:
+    """One workstream hub, as its frontmatter states it."""
+
+    def __init__(self, wid, area, status, name, rel):
+        self.id, self.area, self.status, self.name, self.rel = wid, area, status, name, rel
+
+    @property
+    def archived(self):
+        """True once the workstream is closed or archived: its hub sits in 5. Archive/ or says so."""
+        return self.rel.startswith(ARCHIVE_DIR) or self.status in ARCHIVED_STATUSES
+
+    @property
+    def has_area(self):
+        return self.area != NO_AREA
+
+
+class Catalog:
+    """Every workstream hub and Area prefix in the vault, plus what couldn't be settled."""
+
+    def __init__(self):
+        self.hubs, self.prefixes, self.conflicts = {}, {}, []
+
+
+def frontmatter(text):
+    """The top-level `key: value` lines of a page's leading --- block, quotes stripped."""
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*?)\s*$", line)
+        if m:
+            fields[m.group(1)] = m.group(2).strip("\"'")
+    return fields
+
+
+def hub_title(text, wid):
+    """The name in a hub's `# <ID> · <Name>` heading, or None."""
+    m = re.search(r"^#\s+" + re.escape(wid) + r"\s*[·:—-]\s*(\S.*?)\s*$", text, re.M)
+    return m.group(1) if m else None
+
+
+def workstream_name(hub_rel, wid, text):
+    """The vault's own workstream folder name. A closed hub's folder is named for its ID
+    (5. Archive/<Area>/<ID>/), so the hub's `# <ID> · <Name>` heading stands in."""
+    folder = os.path.basename(os.path.dirname(hub_rel))
+    return (hub_title(text, wid) or folder) if folder == wid else folder
+
+
+def add_hub(cat, hub):
+    """Keep one hub per ID. A live hub beats an archived copy; two of the same kind is a conflict."""
+    have = cat.hubs.get(hub.id)
+    if have is None or (have.archived and not hub.archived):
+        cat.hubs[hub.id] = hub
+    elif have.archived == hub.archived:
+        cat.conflicts.append(f"{hub.id}: two hubs, {have.rel} and {hub.rel}")
+
+
+def add_prefix(cat, area, prefix, rel):
+    have = cat.prefixes.get(area)
+    if have and have != prefix:
+        cat.conflicts.append(f"Area {area!r}: id_prefix {have} and {prefix} ({rel})")
+    cat.prefixes.setdefault(area, prefix)
+
+
+def catalog(vault, fences):
+    """Read every hub in the vault, fences skipped. An Area's prefix is its hub's id_prefix:, keyed by
+    the Area's folder name, which is what a project hub's area: names."""
+    cat = Catalog()
+    for rel, path in vault_md_files(vault, fences):
+        if not rel.endswith(HUB_SUFFIX):
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read(4000)
+        fields = frontmatter(text)
+        if fields.get("type") == "area" and fields.get("id_prefix"):
+            add_prefix(cat, os.path.basename(os.path.dirname(rel)), fields["id_prefix"], rel)
+        elif fields.get("type") == "project" and WORKSTREAM_ID_RE.match(fields.get("id", "")):
+            wid = fields["id"]
+            add_hub(cat, Hub(wid, fields.get("area", ""), fields.get("status", ""),
+                             workstream_name(rel, wid, text), rel))
+    return cat
+
+
+def area_folder_name(area, cat):
+    """`<PREFIX> <Area Name>`, or None when the Area has no known prefix."""
+    prefix = cat.prefixes.get(area)
+    return f"{prefix} {area}" if prefix else None
+
+
+def expected_dir(hub, cat, rts):
+    """The folder a workstream's folder belongs in, ~-relative, or None when its Area is unknown."""
+    root = rts.get("archive" if hub.archived else "work")
+    if not root:
+        return None
+    if not hub.has_area:
+        return root
+    folder = area_folder_name(hub.area, cat)
+    return f"{root}/{folder}" if folder else None
+
+
+def workstream_folders(rts):
+    """Every workstream folder in the work and archive roots: at a root, or one level down inside an
+    Area folder. Yields (id, ~-path)."""
+    archive = rts.get("archive")
+    for label in ("work", "archive"):
+        root = rts.get(label)
+        if not root or not os.path.isdir(expand(root)):
+            continue
+        for n in sorted(os.listdir(expand(root))):
+            p = f"{root}/{n}"
+            if n.startswith(".") or not os.path.isdir(expand(p)) or p == archive:
+                continue
+            m = WORKSTREAM_DIR_RE.match(n)
+            if m:
+                yield m.group(2), p
+            elif AREA_DIR_RE.match(n):
+                for sub in sorted(os.listdir(expand(p))):
+                    sm = WORKSTREAM_DIR_RE.match(sub)
+                    if sm and os.path.isdir(expand(f"{p}/{sub}")):
+                        yield sm.group(2), f"{p}/{sub}"
+
+
+class Placement:
+    """Where one workstream's folder is, and where its hub says it belongs."""
+
+    def __init__(self, wid, hub, current, target):
+        self.id, self.hub, self.current, self.target = wid, hub, current, target
+
+    @property
+    def in_place(self):
+        return len(self.current) == 1 and self.current[0] == self.target
+
+
+def place(wid, cat, rts, found, today=None):
+    """Resolve a workstream ID to its folder. `current` lists the folders in `found` carrying the ID;
+    `target` is where the one folder belongs (its own name kept, or a new `<today>-<ID> <Name>`).
+    target is None when the ID has no readable hub, its Area has no prefix, or two folders carry it."""
+    hub = cat.hubs.get(wid)
+    current = sorted(p for i, p in found if i == wid)
+    target_dir = expected_dir(hub, cat, rts) if hub else None
+    target = None
+    if target_dir and len(current) <= 1:
+        name = (os.path.basename(current[0]) if current else
+                f"{(today or datetime.date.today()).isoformat()}-{wid} {hub.name}")
+        target = f"{target_dir}/{name}"
+    return Placement(wid, hub, current, target)

@@ -21,7 +21,7 @@ Every command below maps to a skill file. **If your harness loads skills nativel
 
 | Say this | Skill |
 |---|---|
-| `new project:` · `new area:` · `new workstream: [area] / [name]` | `orion-instantiate` |
+| `new project:` · `new area:` · `new workstream: [area] / [name]` · `new sub-task: [parent id] / [name]` | `orion-instantiate` |
 | `ingest` · `process the inbox` · `ingest boxes` · `ingest <endpoint>` | `orion-ingest` |
 | `cascade` | `orion-cascade` |
 | `daily note` · `weekly sweep` | `orion-daily` |
@@ -218,7 +218,7 @@ When something new arrives, in this order:
 ## Naming conventions
 
 - **Folders:** Title Case with spaces.
-- **Workstream IDs:** `<PREFIX>-<N>` — a short uppercase prefix set once on the Area hub (`id_prefix:`), and a counter (`workstream_counter:`) that is the source of truth. **IDs are never reused.**
+- **Workstream IDs:** `<PREFIX>-<N>` — a short uppercase prefix set once on the Area hub (`id_prefix:`), and a counter (`workstream_counter:`) that is the source of truth. **IDs are never reused.** A child workstream (sub-task, `parent:` on its hub) takes the next ID from the same counter — flat, never `WEB-3.1` — and its hub's folder sits inside its parent's in `1. Projects/`.
 - **Hub files:** Project → `<ID>_hub.md`. Area → `<Area>_hub.md`. **The `_hub` suffix is load-bearing** — every glob matches the suffix, never the whole name.
 - **People:** `Full Name.md`.
 - **Dated files** — decisions, and any ledger, tracker or report filed on a hub — `YYYY-MM-DD-[slug].md`, dated at creation. Name it right on creation; renaming later breaks links.
@@ -278,6 +278,8 @@ Skills are procedures; the main session runs them. **Agents are workers with the
 ## The file plane (optional)
 
 If you want Orion to manage files outside the vault, copy `6. Templates/registry/` to `registry/` and list your inboxes, outboxes and working roots in `registry/endpoints.md`. Then `ingest boxes` pulls from the inboxes, `orion-deliver` stages into the outboxes, and **every move goes through `.agents/scripts/fpmove.py`**, which records it in `registry/file-moves.md` so `repoint.py` can fix links. Where a skill writes `<skills-repo>/scripts/`, read `.agents/scripts/`. **Without a `registry/` folder, every skill skips the file plane.**
+
+**Where files go, by default:** one folder per workstream, inside its Area's folder — `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, archived to the same path under the archive root, `~/Documents/_archive/<PREFIX> <Area Name>/…`. The Area comes from the hub's `area:`; `area: none` sits at the root; a child workstream sits flat beside its parent's. `python3 .agents/scripts/fpfolder.py . <ID>` prints the path. The roots are set in `registry/endpoints.md`, which says how to keep another layout.
 
 ## Publishing (optional)
 

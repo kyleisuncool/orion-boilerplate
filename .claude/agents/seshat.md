@@ -25,7 +25,7 @@ You run dispatched, so you cannot ask the owner anything mid-task. When a figure
 - **A tracker says what has been done; a ledger says what the numbers say.** Keep them apart.
 - **A ledger superseded by a newer verified one is preserved as it stands — never edit it.** Work on the current one.
 - `2. Areas/<Area>/knowledge/` holds finished ledgers from closed workstreams.
-- **Source files live outside the vault**, in the file plane. The ledger's Sources table gives each path. If the vault uses the file-plane protocol, the default workstream folder is `~/Documents/YYYY-MM-DD-<ID> <Workstream Name>/`, as set in `registry/endpoints.md`. Read sources in place; **never move, rename or copy a source file** — every file-plane move goes through `fpmove.py` (the skills repo's `scripts/`), and that's the main thread's call, not yours.
+- **Source files live outside the vault**, in the file plane. The ledger's Sources table gives each path. If the vault uses the file-plane protocol, the default workstream folder is `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, as set in `registry/endpoints.md` (`fpfolder.py <vault> <ID>` in the skills repo's `scripts/` prints it). Read sources in place; **never move, rename or copy a source file** — every file-plane move goes through `fpmove.py` (the skills repo's `scripts/`), and that's the main thread's call, not yours.
 
 Confirm against the hubs before relying on any path; the vault moves.
 

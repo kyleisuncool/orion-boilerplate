@@ -44,6 +44,7 @@ description: "Archive a whole engagement (an Area with all its Projects, or a di
 - **Area knowledge travels by construction** — it already lives in `2. Areas/<Area>/knowledge/`.
 - ⚠ **`5. Archive/<Area>/` may already exist and hold closed workstreams.** That is not a collision — **merge into it.** The `<ID>/` folders already there keep their shape; the tombstone goes at the bundle root.
 - **Every workstream keeps its `id:`.** IDs are never reused, including after archival.
+- **A child workstream (`parent:` on a Project hub) sits inside its parent's folder and travels with it.** Its hub keeps `parent:`. Nothing to do beyond the sweep, and the same holds in reverse on restore.
 
 ### Naming the bundle
 
@@ -114,7 +115,7 @@ No moves, no status changes, no annotations, unless the owner asks for that as a
 3. **Confirm with the owner** — the bundle name, what moves, what stays.
 4. **Vendor pages sitting inside the Area folder** belong in `3. Resources/Vendors/` — move them there in this pass, not into the bundle.
 5. **Move the Project and Area folders** into the bundle (`git mv` if the vault is a git repo, to keep history).
-   - **5b. File plane (optional — only if the vault uses `registry/endpoints.md`).** Each workstream folder (default layout `~/Documents/YYYY-MM-DD-<ID> <Name>/` — a default the owner can change in `registry/endpoints.md`) and the Area's folder move to the file plane's archive (default `~/Documents/_archive/`), same name, **through the mover** — `python3 <skills-repo>/scripts/fpmove.py "<old>" "<new>" --reason archive --note "<bundle>"`, run from the vault root so it finds the vault's `registry/` (or set `$ORION_REGISTRY`), which writes the row in `registry/file-moves.md`. Never by hand. List each move in the tombstone. Then `python3 <skills-repo>/scripts/repoint.py <vault> --apply` (it skips every path under **Fences** in `AGENTS.md` itself; `--fence` adds one more) updates the path in every page, ledgers included, path only. File-plane pointers are backticked paths, not wikilinks — step 8's scan doesn't see them.
+   - **5b. File plane (optional — only if the vault uses `registry/endpoints.md`).** The archive mirrors the live tree. Each workstream folder (default layout `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>/` — a default the owner can change in `registry/endpoints.md`; `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` prints where it is) moves to the same Area folder under the file plane's archive (default `~/Documents/_archive/<PREFIX> <Area Name>/`), same name. **When the Area archives too**, its Area folder's remaining batches follow into that archive Area folder, which may already hold closed workstreams' folders — so move each item rather than the whole folder onto an existing one. Every move goes **through the mover** — `python3 <skills-repo>/scripts/fpmove.py "<old>" "<new>" --reason archive --note "<bundle>"`, run from the vault root so it finds the vault's `registry/` (or set `$ORION_REGISTRY`), which writes the row in `registry/file-moves.md`. Never by hand. List each move in the tombstone. Then `python3 <skills-repo>/scripts/repoint.py <vault> --apply` (it skips every path under **Fences** in `AGENTS.md` itself; `--fence` adds one more) updates the path in every page, ledgers included, path only. File-plane pointers are backticked paths, not wikilinks — step 8's scan doesn't see them.
 6. **Move single-owner research** into the bundle's `3. Resources/Research/`; **retag reusable research** in place.
 7. **Write the tombstone** — format below.
 8. **Repoint inbound links — everywhere, ledgers included. There is no exempt list.**
@@ -169,7 +170,7 @@ Run `resume <Name>` — orion-archive, restore path.
 ## Restore — `resume <Name>`
 
 1. **Read the tombstone first.** It lists exactly what's in the bundle. Don't reconstruct from memory.
-2. **File plane (if used):** move each folder the tombstone lists back from the archive root, `fpmove.py … --reason restore`, then `python3 <skills-repo>/scripts/repoint.py <vault> --apply`, which skips every path under **Fences** in `AGENTS.md` itself.
+2. **File plane (if used):** move each folder the tombstone lists back from the archive root to the same path in the work root (`~/Documents/_archive/<PREFIX> <Area Name>/<name>` → `~/Documents/<PREFIX> <Area Name>/<name>`; an `area: none` folder from the archive root to the work root), `fpmove.py … --reason restore`, then `python3 <skills-repo>/scripts/repoint.py <vault> --apply`, which skips every path under **Fences** in `AGENTS.md` itself.
 3. **Move the Project and Area folders back** to their exact pre-archive paths (`git mv`).
 4. **Move area-native research back into the Area's `knowledge/`**, not the `3. Resources/Research/` root — single-owner material belongs to its Area while the Area is live. This is a new path, not the pre-archive one; links follow it in step 6.
 5. **Re-promote downgraded people:** restore the `cadence:` each had immediately before the archive — read it from the archive commit's diff of their page rather than guessing — and set a real `follow_up_by:`. Deviate only if something concrete about the resumed relationship changed. Add a new Contact History line; don't edit the old one.
@@ -211,7 +212,7 @@ Next: run cascade.
 - **People, Vendors, Threads and Decisions never move.** People downgrade to `tier: contact` with `cadence` and `follow_up_by` removed; armed people tied to the work are released, not changed.
 - **Area tags are never stripped** from pages — they are provenance.
 - **Repoint every dead link the move creates, ledgers and the bundle itself included. Only the target changes. Rescan to zero before reporting done.**
-- **File-plane folders move through `fpmove.py`, never by hand** — when the vault uses the file plane.
+- **File-plane folders move through `fpmove.py`, never by hand** — into the same Area folder under the archive root on archive, back on restore — when the vault uses the file plane.
 - **Fenced paths are never read or scanned.** Fenced content moves by path only.
 - **A tombstone is required** for every bundle, however small.
 - **Never reset a counter on restore.** IDs are never reused.

@@ -18,7 +18,7 @@ Cascade reads the numbered folders (the source of truth) and syncs `wiki/` to re
 The owner says `cascade`. That is the whole interface — **no flags, no modes, nothing to remember.**
 
 - **Always:** rewrite `wiki/hot.md`, append one entry to `wiki/log.md`.
-- **When you detect the structure changed** — a hub added, removed, renamed, or its `status`/`parent`/`area` changed since the last cascade — also rebuild `wiki/index.md`. That is your call to make by looking, not the owner's to make by remembering a flag. When in doubt, rebuild it; it's cheap.
+- **When you detect the structure changed** — a hub added, removed, renamed, or its `status`/`parent`/`area` changed since the last cascade — also rebuild `wiki/index.md`. ⚠ **That includes `parent:` on a Project hub**: a child workstream added, promoted or re-parented is a structure change. That is your call to make by looking, not the owner's to make by remembering a flag. When in doubt, rebuild it; it's cheap.
 
 **Run once per working session, not once per milestone inside it.** Cascade is the highest-frequency operation in the vault, so its cost compounds harder than anything else. A session that ships three checkpoints on one piece of work (an Area created, then a pipeline finished, then a schema designed) gets one cascade at the end, not three. A session that pauses and resumes hours or days later, or moves to a genuinely separate piece of work, is a new session; ordinary back-and-forth on the same thread is not.
 
@@ -229,6 +229,14 @@ The sends block carries everything gated on another person; **`## Now` carries e
 
 `open` is uncapped, so a block each would blow the 80-line cap the moment it grows. **Six open workstreams is one line; twenty is still one line.** **Never age an `open` workstream** — it carries no clock by design.
 
+#### Child workstreams
+
+**A Project hub with `parent: <ID>` is a child workstream** (sub-task) → `orion-instantiate`, *Child workstream*. ⚠ **It renders as one indented line under its parent's line, never as its own top-level row.** It's read like any live hub: status, `next:`, sends.
+
+- **`## Workstreams`:** the counts include children. The ID list shows top-level workstreams only. Each parent with live children gets one indented line under the list: `  - WEB-3 ↳ WEB-5`.
+- **`## Outstanding sends` and `## Now`:** the child's line sits indented directly under its parent's line, as `  - ↳ WEB-5 Booking Form — <the move>`, and moves with it. Oldest-first ordering applies to top-level lines only. **If the parent has no line in that section**, the child's line goes at top level, headed by the parent's ID: `- WEB-3 › WEB-5 Booking Form — <the move>`.
+- **A paused parent doesn't hide an open child.** Render the child's line headed by the parent's ID, as above.
+
 **Vault voice.** Everything in `hot.md` is the vault speaking. **A claim sourced from a document rather than from the owner stays attributed, or stays out.**
 
 **Preserve verbatim across runs unless the underlying fact changed:** standing warnings (fenced paths, places the owner said to stay out of), recorded corrections, and standing lessons.
@@ -243,6 +251,7 @@ Plain markdown, one line per page, **navigation only — never prose:**
 ## Projects
 ### Open
 - [[1. Projects/Website/Pricing Page/WEB-3_hub|WEB-3 Pricing Page]] — done when: "…"
+  - [[1. Projects/Website/Pricing Page/Booking Form/WEB-5_hub|WEB-5 Booking Form]] — child of WEB-3 · done when: "…"
 ### Paused
 ## Threads
 ## People
@@ -254,9 +263,9 @@ Plain markdown, one line per page, **navigation only — never prose:**
 ## Folds
 ```
 
-Only touch it when the *shape* changes — a hub added, removed, renamed or re-statused; a new person, thread or decision. **Never add narrative prose** — "prior cascade" paragraphs in an index are duplicates of `log.md`.
+Only touch it when the *shape* changes — a hub added, removed, renamed, re-statused or re-parented; a new person, thread or decision. **A child workstream is an indented line under its parent's**, naming the parent, in whichever status group the child is in; a child whose parent is in another group names the parent and sits at top level. **Never add narrative prose** — "prior cascade" paragraphs in an index are duplicates of `log.md`.
 
-*(If the vault is opened in Obsidian with Dataview, the owner may replace sections with queries; they then self-maintain. Keep the headings, and check a query that renders zero rows over a non-empty folder — it's wrong, not empty.)*
+*(If the vault is opened in Obsidian with Dataview, the owner may replace sections with queries; they then self-maintain — a Projects query then carries a `parent` column. Keep the headings, and check a query that renders zero rows over a non-empty folder — it's wrong, not empty.)*
 
 ### 8. Append to `wiki/log.md`
 

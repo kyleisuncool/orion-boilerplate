@@ -18,7 +18,7 @@ type: area
 status: standing            # standing | archived
 id_prefix: WEB              # short, uppercase, set once, never changed
 workstream_counter: 0       # highest ID issued. Source of truth for IDs
-parent:                     # nested Areas only. Never points at itself
+parent:                     # nested Areas only: the parent Area's name. Never points at itself
 updated: YYYY-MM-DD
 tags: [hub, <area-tag>]
 ```
@@ -33,6 +33,8 @@ Every Area has `2. Areas/<Area>/knowledge/_index.md` — seeded at creation, sta
 
 ## Project hub — `1. Projects/<Area>/<Name>/<ID>_hub.md`
 
+A child workstream's hub sits inside its parent's folder: `1. Projects/<Area>/<Parent>/<Child>/<ID>_hub.md`.
+
 ```yaml
 type: project               # never `hub`
 id: WEB-1                   # from the Area's workstream_counter
@@ -43,12 +45,14 @@ next: "verb → target — detail [since YYYY-MM-DD]"   # optional; may be a YAM
 paused_because: "one line"  # required when paused
 deadline: YYYY-MM-DD        # optional — the single next delivery gate
 closed: YYYY-MM-DD          # set by orion-close
+parent:                     # child workstreams only: the parent's ID (WEB-3). Never points at itself
+blocks_parent: false        # optional, children only. Absent = the parent can't close while this is open
 threads: [slug]
 updated: YYYY-MM-DD
 tags: [hub, <area-tag>]
 ```
 
-Body: `## What this is` · `## Tasks` (checkboxes, `(owned by: name)` when not the owner's) · `## Open items` · `## Key files` · `## Sent` (written by `orion-deliver`: date — what → who · via which outbox · staged or sent) · `## People`.
+Body: `## What this is` · `## Tasks` (checkboxes, `(owned by: name)` when not the owner's) · `## Open items` · `## Key files` · `## Sent` (written by `orion-deliver`: date — what → who · via which outbox · staged or sent) · `## People`. A parent adds `## Sub-tasks` with its first child: one line per child — link, status, what it is.
 
 - **`done_when:` is required.** If you can't write it, it isn't a Project. If it needs the words "ongoing", "maintain" or "as needed", it's an Area.
 - **`next:` — one move per entry.** Two moves go in a YAML list, never packed into one string. Grammar and verbs → `AGENTS.md`, *The `next:` field*.
@@ -64,6 +68,16 @@ Area ──spawns──▶ Project (id, done_when)
 ```
 
 A workstream belongs to exactly one Area. A concern spanning several is a **thread**.
+
+### Child workstreams (sub-tasks)
+
+A piece of one workstream with its own `done_when:`, opened and closed on its own. **The same loop, one level down:** the child returns its deliverable to its parent's hub, and the parent returns it to the Area when it closes.
+
+- **`parent:` names the parent's ID.** ⚠ **`parent:` means two things, told apart by `type:`** — on a project it is a workstream ID, on an area it is the parent Area.
+- **The ID is flat, from the Area's `workstream_counter:`** — `WEB-5`, never `WEB-3.1`. Promoting a child (remove `parent:`, move its folder up to `1. Projects/<Area>/`) renames nothing.
+- **Same Area as its parent, one level only.** A child's parent has no `parent:` of its own.
+- **A parent can't close while a child is open**, unless the child carries `blocks_parent: false` — written only when the parent's done-when doesn't need the child's deliverable. `orion-close` enforces it; `orion-lint` check 20 catches a close that skipped it.
+- On the Area hub, a child is one indented line under its parent's, never its own top-level row.
 
 ---
 

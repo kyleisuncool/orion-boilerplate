@@ -17,7 +17,7 @@ description: "The delivery protocol: stage a finished artifact in the right outb
 
 ## A. Stage — on the owner's instruction
 
-1. **Name the artifact and its workstream.** The final version, in its workstream folder (default layout `~/Documents/YYYY-MM-DD-<ID> <Workstream Name>/…`) or in the vault. The ID is the workstream hub's `id:`.
+1. **Name the artifact and its workstream.** The final version, in its workstream folder (default layout `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/…`, from `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>`) or in the vault. The ID is the workstream hub's `id:`.
 2. **Choose the outbox.** Read the `out` rows' **Use when** column. Typical rows: a shared-drive outbox for what the shared drive can carry; a local outbox for what leaves another way (USB, a messaging app, in person). **If the owner hasn't named the outbox and the Use-when column doesn't settle it, ask.**
 3. **Create the outbox folder and copy the final in:** `<outbox>/YYYY-MM-DD-<ID> <what it is>/`, today's date.
    ```bash

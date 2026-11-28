@@ -8,6 +8,7 @@ next:
 paused_because: 
 deadline: 
 closed: 
+parent: 
 threads: []
 updated: YYYY-MM-DD
 tags:

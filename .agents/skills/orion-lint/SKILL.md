@@ -42,7 +42,7 @@ If you have no such agent, run the checks in the main session — the procedure 
 
 | Attention — skip `paused`/`closed`/`archived` | Integrity — run vault-wide |
 |---|---|
-| 1 Orphans · 3 Missing pages · 7 Misplaced files · 8 Stale content · 9 Attention budget · 10 Misfiled reference · 12 Stale holds · 14 Standalone Areas · 16 Untouched `open` workstreams | 2 Dead wikilinks · 5 Link style · 6 Stale index entries · 11 Provenance · 13 Vocabulary · 15 Workstream contract · 17 Area knowledge misfiled · 18 Unenforced cadences · 19 File plane (optional) |
+| 1 Orphans · 3 Missing pages · 7 Misplaced files · 8 Stale content · 9 Attention budget · 10 Misfiled reference · 12 Stale holds · 14 Standalone Areas · 16 Untouched `open` workstreams | 2 Dead wikilinks · 5 Link style · 6 Stale index entries · 11 Provenance · 13 Vocabulary · 15 Workstream contract · 17 Area knowledge misfiled · 18 Unenforced cadences · 19 File plane (optional) · 20 Child workstreams |
 
 **Check 4 (frontmatter) is split by the same question.** The *contract* fields — `type`, `updated`, a Decision's `status`/`date`/`topic`, a Project's `id`/`done_when` — are integrity: a malformed file is malformed in the archive too. The *attention* fields — `next`, `paused_because`, `cadence`, `follow_up_by` — exist to make something flag, and archived material is not supposed to flag.
 
@@ -260,6 +260,8 @@ An Area hub with **no live (`open`) Project naming it in `area:`** is checked on
 
 **Also, on every Area hub regardless of age:** `parent:` pointing at itself → finding · `type: hub` instead of `type: area` → finding. `orion-instantiate` prevents both at creation; this catches the ones that predate it.
 
+⚠ **`parent:` on a `type: project` hub is not this check.** It names a workstream, not an Area → check 20.
+
 ### 15. Workstream contract — `id:`, `done_when:`, the counter — integrity
 
 Every Project is a workstream and carries both fields. A hub missing its contract is malformed in the archive too.
@@ -310,7 +312,7 @@ Skills that state a numeric cadence need something that measures it. **A cadence
 
 **Skip this check, with one context line, when the vault has no `registry/` folder at its root.** The file-plane protocol is optional.
 
-When it's in use: files live outside the vault (by default one folder per workstream, `~/Documents/YYYY-MM-DD-<ID> <Workstream Name>/` — the owner can change that in `registry/endpoints.md`), and the vault holds the claim and a **backticked path**. A path that resolves to nothing is broken whether or not anyone opens the page again — check 2's rule, applied to the file plane.
+When it's in use: files live outside the vault (by default one folder per workstream inside its Area's folder, `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/` — the owner can change that in `registry/endpoints.md`), and the vault holds the claim and a **backticked path**. A path that resolves to nothing is broken whether or not anyone opens the page again — check 2's rule, applied to the file plane.
 
 **Run the script, don't re-derive it.** It is mechanical end to end; paste its output under `## File Plane`:
 
@@ -320,7 +322,7 @@ python3 <skills-repo>/scripts/fileplane_check.py "<vault>"
 
 It skips every path under **Fences** in `AGENTS.md` itself; `--fence` adds one more. **If it refuses a Fences row, report the refusal as the finding.** Only the owner edits the Fences table, so never rewrite a row to get past it; that could lift a fence.
 
-It reads the vault's `registry/endpoints.md` (inboxes, outboxes, working roots) and `registry/file-moves.md` (the moves ledger), plus the Area hubs' counters, and reports — flags only:
+It reads the vault's `registry/endpoints.md` (inboxes, outboxes, working roots) and `registry/file-moves.md` (the moves ledger), plus the hubs' `id:`, `area:` and `status:` and the Area hubs' prefixes and counters, and reports — flags only:
 
 | Code | Finding | Fix |
 |---|---|---|
@@ -328,6 +330,8 @@ It reads the vault's `registry/endpoints.md` (inboxes, outboxes, working roots) 
 | `LIVE-MISSING` | A live page points at nothing, and the ledger doesn't know. Candidates by name are listed | Find where it went; record it with `fpmove.py --reason manual` if the owner moved it, then repoint. **A candidate is a hypothesis** — confirm before repointing |
 | `KEPT-MISSING` | Same, inside a ledger, capture or `5. Archive/` | Its own heading, like check 2's archive backlog. Find it, record it in the ledger, then repoint |
 | `MISNAMED` · `LOOSE` · `UNKNOWN-ID` | A working-root folder breaks the naming rule; a file sits loose in a root; a folder carries a prefix no Area declares | Rename via `fpmove.py` — a **change**, ask |
+| `ROOT-WORKSTREAM` · `AREA-MISMATCH` · `WRONG-TREE` | A workstream folder at a root whose hub isn't `area: none`; inside an Area folder that isn't its hub's `area:`; a closed or archived one in the work tree, or a live one in the archive | `fpfolder.py <vault> --plan` lists the moves; `--plan --tsv` feeds `fpmove.py --batch`, then `repoint.py`. A **change** — show the owner the plan first |
+| `NO-HUB` | A workstream folder whose ID has no readable hub in this vault (a fenced hub is never read), whose Area has no `id_prefix:`, or that two folders share | Context unless the ID is live and unfenced in this vault: then find the hub, or ask. A file plane shared with another vault shows that vault's folders here |
 | `STALE-INTAKE` · `DUP-INTAKE` | An inbox item older than 7 days; an intake file byte-identical to one already filed | `orion-ingest` endpoint mode. **A duplicate is deleted only from a list the owner approves** |
 | `UNREGISTERED-BOX` | An inbox/outbox-shaped folder `endpoints.md` doesn't list | Register it or retire it — the owner's call |
 | `ROOT-MISSING` | A registered work or archive root is absent — every pointer into it dies | Restore or re-register the root before acting on any other code |
@@ -342,6 +346,21 @@ It reads the vault's `registry/endpoints.md` (inboxes, outboxes, working roots) 
 ⚠ **The drift codes are machine-level.** If several vaults share one file plane, their drift lines are identical in every report — report them in each, act on them once.
 
 ⚠ **A first run on an un-migrated file plane is loud by design.** That is the backlog adopting the protocol exists to clear, not a reason to narrow the check.
+
+### 20. Child workstreams — `parent:` on a Project — integrity
+
+**Runs vault-wide.** A child workstream (sub-task) carries `parent: <parent ID>` → `orion-instantiate`, *Child workstream*. **Read `parent:` by hub type:** on `type: area` it names a parent Area (check 14). On `type: project` it names a workstream ID, and this check owns it.
+
+Resolve every project hub's `parent:` against the `id:` of every project hub, live and in `5. Archive/`. Findings:
+
+1. **`parent:` resolves to no hub**, or to a hub whose `area:` differs from the child's.
+2. **`parent:` names the hub's own `id:`.**
+3. **`parent:` names a hub that has a `parent:` of its own.** One level only.
+4. ⚠ **A closed parent with an open blocking child.** The parent has `status: closed` (or its hub sits in `5. Archive/`), and a child is not `closed` and carries no `blocks_parent: false`. **The parent's done-when was asserted with work still owed on it.** `orion-close` guards against this; this check catches a close that skipped the guard.
+5. **A live child whose folder is not inside its live parent's folder.** The child's hub path must start with the parent hub's directory. Closed children archive as siblings under `5. Archive/<Area>/<ID>/` and are not checked for folder.
+6. **`blocks_parent:` on a hub with no `parent:`.** The field has nothing to act on.
+
+**Report the child count as context:** *"N child workstreams, M open"*. ⚠ **Never prescribe for finding 4.** Reopen the parent, close the child, or mark it `blocks_parent: false` — which one is the owner's call.
 
 ---
 
@@ -414,6 +433,7 @@ tags: [meta, lint]
 - Missing `id:` / missing `done_when:` / duplicate `id:` / ID above counter — path each
 - Areas holding Projects without `id_prefix:` or `workstream_counter:`
 - `open` untouched since creation, 90+ days: [[hub]] — age only, no prescription
+- **Child workstreams:** N, M open (context) · `parent:` unresolved, self-pointing, two levels deep, or in another Area · ⚠ closed parent with an open blocking child · child folder outside its parent's · `blocks_parent:` with no `parent:`
 
 ## Areas
 - Standalone, 30+ days: [[hub]] (N days) [— decision cited]

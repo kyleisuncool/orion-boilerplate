@@ -1,6 +1,6 @@
 ---
 name: orion-close
-description: "Close a finished workstream in an Orion vault and return its deliverable to the Area that spawned it. Verifies done_when is actually met, splits the output into deliverable (→ 2. Areas/<Area>/knowledge/) and process record (→ 5. Archive/<Area>/<ID>/), updates the Area hub, releases follow-ups tied to the work, and repoints inbound links. The second half of the Area→workstream→Area loop. Not reversible. Distinct from orion-archive, which retires a whole engagement and is reversible. Triggers on: close workstream, close [ID], this workstream is done, finish workstream, ship it."
+description: "Close a finished workstream in an Orion vault and return its deliverable to the Area that spawned it. Verifies done_when is actually met, splits the output into deliverable (→ 2. Areas/<Area>/knowledge/) and process record (→ 5. Archive/<Area>/<ID>/), updates the Area hub, releases follow-ups tied to the work, and repoints inbound links. The second half of the Area→workstream→Area loop. A child workstream (sub-task, `parent:` on its hub) returns its deliverable to its parent's hub instead, and a parent can't close while a blocking child is open. Not reversible. Distinct from orion-archive, which retires a whole engagement and is reversible. Triggers on: close workstream, close [ID], this workstream is done, finish workstream, ship it."
 ---
 
 # orion-close — return a finished workstream to its Area
@@ -25,7 +25,32 @@ description: "Close a finished workstream in an Orion vault and return its deliv
 
 **Is the Area staying? → close. Is it going away? → archive.** Closing a workstream inside an Area that is about to archive is wasted motion. If there's any chance the work resumes, it's `paused`, not closed.
 
+## Child workstreams — the same loop, one level down
+
+**A hub with `parent: <ID>` is a child workstream** (sub-task) → `orion-instantiate`, *Child workstream*. The child returns to its parent, and the parent returns to the Area.
+
+```
+1. Projects/<Area>/<Parent>/          ──spawns──▶  <Parent>/<Child>/
+  (parent hub, Key files)  ◀── deliverable ─────────────┤
+                                                         └── process ──▶ 5. Archive/<Area>/<Child ID>/
+```
+
+| Step | Closing a child |
+|---|---|
+| **0** | Finds nothing. A child has no children of its own |
+| **2–3** | **The deliverable moves into the parent's folder**, `1. Projects/<Area>/<Parent>/`, not into `knowledge/`, linked from the parent hub's `## Key files`. The provenance line still goes on. **It reaches `knowledge/` when the parent closes**, through the parent's own split |
+| **4** | Process record → `5. Archive/<Area>/<Child ID>/`, beside the parent's. The archive is flat by ID, the same as for any workstream |
+| **4b** | A deliverable binary moves to the parent's file-plane folder, not the Area's |
+| **5** | The parent hub's `## Sub-tasks` line is marked closed, with what it produced. Then the child's indented line on the Area hub |
+
 ---
+
+## 0. Parent guard — before anything else, on every close
+
+**List every live hub whose `parent:` is this workstream's `id:`.** For each child that isn't `closed`:
+
+- **No `blocks_parent: false`** → ⛔ **stop.** Name the child and say the parent can't close while it's open. Close the child first, or the owner marks it `blocks_parent: false`.
+- **`blocks_parent: false`** → the parent may close. **The child is promoted first**: remove `parent:` and `blocks_parent:`, then move its folder up to `1. Projects/<Area>/<Child Name>/` (links repointed per step 6). Its own line goes on the Area hub. Nothing is renamed, and the ID stays. **Moving the parent's folder into the archive must not take an open workstream with it.**
 
 ## 1. Verify `done_when:` against reality
 
@@ -68,13 +93,15 @@ Read the hub's `done_when:` and check it against what actually exists — not ag
 
 ### 4b. Move the file-plane folder (optional — only if the vault uses `registry/endpoints.md`)
 
-The workstream's binaries close with it. Its folder (default layout `~/Documents/YYYY-MM-DD-<ID> <Name>/` — a default the owner can change in `registry/endpoints.md`) moves to the file plane's archive (default `~/Documents/_archive/`), same name, **through the mover**. Run it from the vault root, so it finds the vault's `registry/` (or set `$ORION_REGISTRY`):
+The workstream's binaries close with it. Its folder sits inside its Area's folder (default layout `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>/` — a default the owner can change in `registry/endpoints.md`) and moves to the same Area folder in the file plane's archive (default `~/Documents/_archive/<PREFIX> <Area Name>/`), same name, **through the mover**. **Resolve both ends, don't type them:** run `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` after step 4 has moved the hub — stdout is the destination, stderr names where the folder is now. Run the mover from the vault root, so it finds the vault's `registry/` (or set `$ORION_REGISTRY`):
 
 ```bash
-python3 <skills-repo>/scripts/fpmove.py "~/Documents/YYYY-MM-DD-<ID> <Name>" "~/Documents/_archive/YYYY-MM-DD-<ID> <Name>" --reason close --note "<ID> closed"
+python3 <skills-repo>/scripts/fpmove.py "~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>" "~/Documents/_archive/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Name>" --reason close --note "<ID> closed"
 ```
 
-- **A deliverable binary the Area keeps using** (a finished deck, a signed contract) first moves to the Area's own folder, `--reason close` — the same deliverable/process split as step 2, applied to files.
+`area: none` closes from the work root to the archive root.
+
+- **A deliverable binary the Area keeps using** (a finished deck, a signed contract) first moves out of the workstream folder into the Area folder itself, `~/Documents/<PREFIX> <Area Name>/`, as a dated batch beside the workstream folders, `--reason close` — the same deliverable/process split as step 2, applied to files.
 - **No folder** (the workstream produced no binaries) → nothing to move; say so in the report.
 - **Then repoint:** `python3 <skills-repo>/scripts/repoint.py <vault> --apply` (it skips every path under **Fences** in `AGENTS.md` itself; `--fence` adds one more). It updates the path everywhere, the archived hub included — path only, never prose.
 - **Never move a file-plane folder by hand.** The mover writes the row in `registry/file-moves.md`.
@@ -121,9 +148,10 @@ Structure changed. `orion-cascade` next. **This skill does not cascade.**
 ## Close — <ID> · <Name>
 
 done_when: "<sentence>" — ✅ met / ⚠ met with correction (why)
+Parent guard: no children · N closed · <child ID> promoted (blocks_parent: false) — or ⛔ stopped: <child ID> open
 Money check: <seshat | main session> — <what was re-derived> · or n/a
 
-Deliverable → 2. Areas/<Area>/knowledge/
+Deliverable → 2. Areas/<Area>/knowledge/   (a child: → 1. Projects/<Area>/<Parent>/, linked from the parent hub)
 - <file> — what the Area now knows
 Process → 5. Archive/<Area>/<ID>/ — N files incl. hub
 File plane: <old folder> → <archive folder> · ledger row written — or no folder / not used
@@ -138,13 +166,14 @@ Next: run cascade.
 
 ## Rules
 
+- **A parent doesn't close over an open blocking child** (step 0). **A child's deliverable returns to its parent's hub**, not to `knowledge/`.
 - **Verify `done_when:` against reality before anything moves.** Never rewrite it to fit.
 - **Money-based done-whens are re-derived with tools, never by eye** — by `seshat` if available. Its return is evidence; Orion decides.
 - **Split deliverable from process.** Ask only when genuinely unclear — the one checkpoint that stops execution.
 - **Every migrated file carries its origin.** Keep its filename.
 - **Never decrement the counter. Never reuse an ID.**
 - **Release follow-ups; never change them.** The owner decides whether a relationship outlives the work.
-- **File-plane folders move through `fpmove.py`, never by hand** — when the vault uses the file plane.
+- **File-plane folders move through `fpmove.py`, never by hand** — when the vault uses the file plane. Both ends come from `fpfolder.py`.
 - **Closing isn't reversible.** If it might resume, pause it.
 - **Only link targets change, ledgers included. Rescan and report the rescan.**
 - **`area: none` workstreams archive whole** — there is no knowledge base to receive a deliverable. A consequence of the design, not a bug.

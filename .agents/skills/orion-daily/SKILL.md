@@ -167,6 +167,7 @@ A surfaced finding, if this workstream has one, in plain prose.
 - **At most one question block**, and only if it passes the three tests below.
 - ⚠ **Every workstream section and every `## Loose` subsection ends with `> Notes:`** — room to write under anything. **It asks nothing**, so it is exempt from the three tests; ingest files whatever the owner writes there to that section's hub and marks it filed. **Open questions, People and Standing get no Notes line.**
 - ⚠ **`practice` workstreams** (if the vault uses that status) **get a section on the same terms and never an age.**
+- **A child workstream (`parent:` on its hub) never gets its own `##`.** It's a `###` inside its parent's section, with the same four labels. If only the child owes something, the section heading names both: `## WEB-3 · Pricing Page › WEB-5 · Booking Form — <what is owed>`.
 
 ### `## Open questions — N live` — the manifest
 
@@ -295,7 +296,7 @@ None filed. / one line each
 Same manifest as the daily note.
 ```
 
-- **Every live Area**, each with **every workstream** under it — `open`, `paused` (and `practice`, if used) alike, status named. Fenced Areas are named with no contents.
+- **Every live Area**, each with **every workstream** under it — `open`, `paused` (and `practice`, if used) alike, status named. A child workstream is an indented checkbox under its parent's, with its own Notes line. Fenced Areas are named with no contents.
 - **Every thread.** Where the vault keeps them: **every live pipeline item**, whoever owns it, and **every vendor.**
 - **Every person page**: armed tier individually, with what they are tied to; contacts grouped by the Area they are tied to, one line each (`Unplaced` for people tied to nothing live).
 - **`### Released — follow-ups whose work closed`** under People: every armed person named on a `Released:` line in `wiki/log.md` since the last sweep (written by `orion-close` and `orion-archive`), plus any armed person whose follow-up points only at closed or archived work. **Listed there instead of under Armed**, with what the follow-up was for and when that work ended. **Tier and date stay untouched** — keep, re-peg or re-tier is the owner's call, written on the Notes line.

@@ -19,6 +19,13 @@ registry's own files, whose old paths are the record of each move.
 
 Part B, drift (this machine's file plane, from registry/endpoints.md):
   MISNAMED          a folder in a working root that breaks the naming rule
+  ROOT-WORKSTREAM   a workstream folder at the root of the work or archive root whose hub doesn't say
+                    `area: none`: it belongs inside its Area's folder (fpfolder.py VAULT --plan)
+  AREA-MISMATCH     a workstream folder inside an Area folder that isn't its hub's area:
+  WRONG-TREE        a closed or archived workstream's folder in the work tree, or a live one in the archive
+  NO-HUB            a workstream folder whose ID has no readable hub in this vault (a fenced hub is
+                    never read), whose Area has no id_prefix:, or that two folders share: its place
+                    can't be checked
   LOOSE             a file sitting directly in a working root
   UNKNOWN-ID        a folder name carrying a prefix the ID registry doesn't have
   STALE-INTAKE      an item in an inbox or landing strip older than --stale-days
@@ -41,7 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fplib  # noqa: E402
 
 WS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-([A-Z][A-Z0-9]*)-(\d+) \S.*$")
-AREA_RE = re.compile(r"^([A-Z][A-Z0-9]*) \S.*$")
+AREA_RE = fplib.AREA_DIR_RE
 ID_RE = re.compile(r"^id:\s*([A-Z][A-Z0-9]*)-(\d+)\s*$", re.M)
 
 
@@ -72,6 +79,31 @@ def name_index(dirs):
             for n in dirnames + filenames:
                 idx.setdefault(n, []).append(fplib.tilde(os.path.join(dirpath, n)))
     return idx
+
+
+def check_placement(cat, rts, add):
+    """Every workstream folder sits where its hub's area: and status put it."""
+    found = list(fplib.workstream_folders(rts))
+    work, archive = rts.get("work"), rts.get("archive")
+    for wid, path in found:
+        p = fplib.place(wid, cat, rts, found)
+        if p.target is None:
+            why = "no readable hub" if p.hub is None else (
+                f"{len(p.current)} folders carry this ID" if len(p.current) > 1
+                else f"Area {p.hub.area!r} has no id_prefix:")
+            add("NO-HUB", f"`{path}` — {wid}: {why}")
+            continue
+        if path == p.target:
+            continue
+        parent = os.path.dirname(path)
+        hint = f"hub area: {p.hub.area}, status: {p.hub.status or '—'} -> `{p.target}`"
+        in_archive = bool(archive) and (parent == archive or parent.startswith(archive + "/"))
+        if parent in (work, archive) and p.hub.has_area:
+            add("ROOT-WORKSTREAM", f"`{path}` — {hint}")
+        elif in_archive != p.hub.archived:
+            add("WRONG-TREE", f"`{path}` — {hint}")
+        else:
+            add("AREA-MISMATCH", f"`{path}` — {hint}")
 
 
 def main():
@@ -151,6 +183,7 @@ def main():
                 add("MISNAMED", f"`{fplib.tilde(p)}`")
             elif m.group(1) not in reg:
                 add("UNKNOWN-ID", f"`{fplib.tilde(p)}` — prefix {m.group(1)}")
+    check_placement(fplib.catalog(a.vault, fences), rts, add)
 
     now, ep_paths = time.time(), {e["path"] for e in eps}
     intake = [e for e in eps if e["direction"] in ("in", "landing")]
@@ -214,7 +247,8 @@ def main():
     print(f"## File plane — check 19 ({fplib.tilde(os.path.abspath(a.vault))})")
     print(f"Pointers: {total} found · {ok} resolve · moves ledger: {len(pairs)} rows · "
           f"fences skipped: {', '.join(fences) or 'none'}")
-    order = ["ROOT-MISSING", "STALE", "LIVE-MISSING", "KEPT-MISSING", "MISNAMED", "LOOSE", "UNKNOWN-ID",
+    order = ["ROOT-MISSING", "STALE", "LIVE-MISSING", "KEPT-MISSING", "MISNAMED", "ROOT-WORKSTREAM",
+             "AREA-MISMATCH", "WRONG-TREE", "NO-HUB", "LOOSE", "UNKNOWN-ID",
              "STALE-INTAKE", "DUP-INTAKE", "UNREGISTERED-BOX", "COUNTER-LOW", "UNKNOWN-PREFIX", "OUTSIDE"]
     for code in order:
         items = out.get(code, [])

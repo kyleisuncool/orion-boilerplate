@@ -1,6 +1,6 @@
 ---
 name: orion-instantiate
-description: "Create a Project (workstream) or Area in an Orion vault against its frontmatter contract. Runs the done-when test first, assigns the workstream ID from the Area's counter, seeds the Area's knowledge/ folder, and registers the new hub so it is never an orphan. Also converts a Project that turns out to be an Area, and dissolves a redundant parent Area. Triggers on: new project, new area, new workstream, create project, create area, instantiate, this should be an area, dissolve area."
+description: "Create a Project (workstream), a child workstream (sub-task) under one, or an Area in an Orion vault against its frontmatter contract. Runs the done-when test first, assigns the workstream ID from the Area's counter, seeds the Area's knowledge/ folder, and registers the new hub so it is never an orphan. Also converts a Project that turns out to be an Area, and dissolves a redundant parent Area. Triggers on: new project, new sub-task, new child workstream, new area, new workstream, create project, create area, instantiate, this should be an area, dissolve area."
 ---
 
 # orion-instantiate — create a Project or Area
@@ -46,13 +46,32 @@ If the owner hasn't given a done-when and you can't derive one from what they sa
 3. Folder: `1. Projects/<Area>/<Project Name>/`. Hub: `<ID>_hub.md` from `6. Templates/project-hub.md`. **Assign the ID before creating the file — the ID is the filename.**
 4. Frontmatter: `type: project` (never `hub`), `id`, `area`, `done_when` (**the sentence verbatim**, not a paraphrase), `status: open`, `updated`, `tags: [hub, <area-tag>]`. Add `next:` if a first move is known.
 
+### Child workstream (sub-task)
+
+**A piece of one workstream that has its own done-when and opens and closes on its own.** The done-when test runs the same way. A child that can't pass it is an open item on the parent, not a hub.
+
+**Lives inside the parent's folder:** `1. Projects/<Area>/<Parent Workstream>/<Child Name>/<ID>_hub.md`.
+
+```yaml
+# the Project contract above, plus:
+parent: WEB-3              # the parent's ID. A workstream ID, never a name. Never self-pointing
+blocks_parent: false       # optional. Absent = the parent can't close while this is open
+```
+
+- **The ID is flat, from the Area's counter** (step 2): `WEB-5`, ⚠ **never `WEB-3.1`.** A child is promoted by removing `parent:` and moving its folder up to `1. Projects/<Area>/`. Nothing is renamed and the ID never changes — a dotted ID would have to.
+- **`area:` is the parent's Area.** Work in another Area is a separate workstream that links to it, not a child.
+- **One level only.** A child's `parent:` names a workstream that has no `parent:` of its own. The work of a child is not split further.
+- **`blocks_parent: false`** says the parent's `done_when:` doesn't need this child. Write it only when the owner says so, or when the parent's done-when plainly doesn't need the child's deliverable. Otherwise leave it out and the child blocks.
+- ⚠ **`parent:` means two things, told apart by `type:`.** On `type: project` it names a workstream ID. On `type: area` it names the parent Area. Neither may point at itself.
+
 ## 4. Register — part of creation, not after it
 
 - [ ] **Project:** listed on its Area hub under `## Workstreams` with its ID and status
 - [ ] **Project:** Area's `workstream_counter:` incremented
+- [ ] **Child workstream:** linked from the parent's hub, one line in its `## Sub-tasks` section (create the section if this is the first): link, status, one line on what it is. **On the Area hub it is one indented line under the parent's line**, never its own top-level row. ⚠ **The Area hub link alone isn't enough** — the parent hub is where the child's deliverable returns at close
 - [ ] **Area:** tag in `wiki/meta/tags.md`; `knowledge/_index.md` seeded
 - [ ] At least one inbound link (Area hub → Project; `wiki/index.md` → Area)
-- [ ] **No file-plane folder yet** (if you use the file plane). A workstream's folder is created when its first material arrives, via `orion-ingest` endpoint mode — never empty at creation
+- [ ] **No file-plane folder yet** (if you use the file plane). A workstream's folder — by default `~/Documents/<PREFIX> <Area Name>/YYYY-MM-DD-<ID> <Workstream Name>/`, inside its Area's folder; a child flat beside its parent's; `area: none` at the root; `python3 <skills-repo>/scripts/fpfolder.py <vault> <ID>` prints it — is created when its first material arrives, via `orion-ingest` endpoint mode, dated that day. Never empty at creation
 - [ ] Suggest `cascade` — structure changed
 
 ---
@@ -102,6 +121,7 @@ Next: run cascade.
 
 - **Done-when test first.** No sentence, no Project.
 - **`type:` is `project` or `area`. Never `hub`.**
+- **No `parent:` points at itself.** A child's `parent:` is a workstream ID in its own Area, one level deep, and its folder sits inside the parent's.
 - **Read the counter, write it back, then use it.** Never derive IDs by scanning. Never reuse one.
 - **`area: none` is legal but written.** Absent ≠ none.
 - **Every Area gets `id_prefix`, `workstream_counter` and `knowledge/`** however it came into being.
